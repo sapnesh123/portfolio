@@ -1,0 +1,81 @@
+
+name: Portfolio CI/CD
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy to Hostinger
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Download repository code
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # 2. Validate HTML file
+      - name: Validate Website
+        run: |
+          if [ ! -f index.html ]; then
+            echo "index.html not found!"
+            exit 1
+          fi
+
+          echo "Website validation successful"
+
+      # 3. Configure SSH authentication
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh-keyscan -t ed25519 -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts
+
+          ssh-keygen -lf ~/.ssh/known_hosts -E sha256 > /tmp/host_fingerprint
+
+          grep -Fq \
+            "SHA256:x+x5E9s93p4z+DhYqYlCTQ5PlDOfo+pakw6pI+rSqrs" \
+            /tmp/host_fingerprint || {
+              echo "SSH host fingerprint verification failed!"
+              exit 1
+            }
+
+          chmod 600 ~/.ssh/known_hosts
+
+      # 4. Deploy website
+      - name: Deploy Website
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USERNAME }}
+          DEPLOY_PATH: ${{ secrets.HOSTINGER_DEPLOY_PATH }}
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -P "$SSH_PORT" \
+            index.html \
+            "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+
+      # 5. Deployment completed
+      - name: Deployment Successful
+        run: echo "Portfolio deployed successfully!"
