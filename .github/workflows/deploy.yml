@@ -21,22 +21,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
-      # Step 1: Checkout repository
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      # Step 2: Validate website
       - name: Validate Website
         run: |
           if [ ! -f index.html ]; then
             echo "ERROR: index.html not found!"
             exit 1
           fi
-
           echo "Website validation successful!"
 
-      # Step 3: Configure SSH
       - name: Configure SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
@@ -46,16 +41,16 @@ jobs:
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
 
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s' "$SSH_PRIVATE_KEY" | base64 --decode > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null
+          echo "Private key format verified!"
 
           ssh-keyscan -t ed25519 -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts
 
           ACTUAL_FINGERPRINT=$(ssh-keygen -lf ~/.ssh/known_hosts -E sha256 | awk '{print $2}')
-
           EXPECTED_FINGERPRINT="SHA256:x+x5E9s93p4z+DhYqYlCTQ5PlDOfo+pakw6pI+rSqrs"
-
-          echo "Verifying SSH server fingerprint..."
 
           if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
             echo "ERROR: SSH fingerprint verification failed!"
@@ -63,10 +58,8 @@ jobs:
           fi
 
           chmod 600 ~/.ssh/known_hosts
-
           echo "SSH fingerprint verified successfully!"
 
-      # Step 4: Deploy website
       - name: Deploy Website
         env:
           SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
@@ -84,8 +77,6 @@ jobs:
 
           echo "Website uploaded successfully!"
 
-      # Step 5: Deployment completed
       - name: Deployment Successful
         run: |
           echo "Portfolio deployment completed successfully!"
-  
